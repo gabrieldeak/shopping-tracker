@@ -153,7 +153,9 @@ class ShoppingTrackerE2ETest {
         composeRule.onNodeWithText("Offers").performClick()
 
         composeRule.onNodeWithContentDescription("Add Offer").performClick()
+        composeRule.onNodeWithText("Buy Qty").performTextClearance()
         composeRule.onNodeWithText("Buy Qty").performTextInput("3")
+        composeRule.onNodeWithText("Pay Qty").performTextClearance()
         composeRule.onNodeWithText("Pay Qty").performTextInput("2")
         // Leave Offer Title / Name (Optional) blank
         composeRule.onNodeWithText("Save Offer").performClick()
@@ -417,6 +419,10 @@ class ShoppingTrackerE2ETest {
         composeRule.onNodeWithContentDescription("Expand")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 3000) {
+            composeRule.onAllNodesWithText("Basket Actions").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Basket Actions").performClick()
+        composeRule.waitUntil(timeoutMillis = 3000) {
             composeRule.onAllNodesWithText("Mix & Match").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Mix & Match")
@@ -493,9 +499,11 @@ class ShoppingTrackerE2ETest {
         composeRule.onNodeWithContentDescription("Add Offer").performClick()
         composeRule.onNodeWithText("Save Offer").assertIsNotEnabled()
 
+        composeRule.onNodeWithText("Buy Qty").performTextClearance()
         composeRule.onNodeWithText("Buy Qty").performTextInput("3")
-        composeRule.onNodeWithText("Save Offer").assertIsNotEnabled()
+        composeRule.onNodeWithText("Save Offer").assertIsEnabled()
 
+        composeRule.onNodeWithText("Pay Qty").performTextClearance()
         composeRule.onNodeWithText("Pay Qty").performTextInput("2")
         composeRule.onNodeWithText("Save Offer").assertIsEnabled()
     }
@@ -561,6 +569,10 @@ class ShoppingTrackerE2ETest {
         }
         composeRule.onNodeWithContentDescription("Expand")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3000) {
+            composeRule.onAllNodesWithText("Basket Actions").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Basket Actions").performClick()
         composeRule.waitUntil(timeoutMillis = 3000) {
             composeRule.onAllNodesWithText("Mix & Match").fetchSemanticsNodes().isNotEmpty()
         }

@@ -156,6 +156,7 @@ interface AppStrings {
     val totalLabel: String
     val voucherLabelFmt: String
     val removeVoucherDesc: String
+    val basketActionsLabel: String
     val budgetBtn: String
     val voucherBtn: String
     val swipeHint: String
@@ -243,6 +244,9 @@ interface AppStrings {
     val collapseOffersDesc: String
     val expandOffersDesc: String
     val savedOffersLibrary: String
+    val savedOffersTab: String
+    val newOfferTab: String
+    val noSavedOffersYetHint: String
     val offerTypesHeader: String
     val noMatchingOffers: String
     val offerNone: String
@@ -607,7 +611,7 @@ object EnglishUkStrings : AppStrings {
     override val addStoreOfferLabel = "Add Store Special Offer / Deal"
     override val activeOfferFmt = "Active Offer: %s"
     override val hide = "Hide"
-    override val setOfferBtn = "+ Set Offer"
+    override val setOfferBtn = "Set Offer"
     override val editOfferBtn = "Edit Offer"
     override val storeSpecialOfferTitle = "Store Special Offer / Multi-Buy"
     override val scanOfferLabelDesc = "Scan Offer Label with Camera"
@@ -658,6 +662,7 @@ object EnglishUkStrings : AppStrings {
     override val totalLabel = "Total"
     override val voucherLabelFmt = "Voucher (%s)"
     override val removeVoucherDesc = "Remove Voucher"
+    override val basketActionsLabel = "Basket Actions"
     override val budgetBtn = "Budget"
     override val voucherBtn = "Voucher"
     override val swipeHint = "↔ Swipe item: Right to Check • Left to Delete"
@@ -743,6 +748,9 @@ object EnglishUkStrings : AppStrings {
     override val collapseOffersDesc = "Collapse offers"
     override val expandOffersDesc = "Expand offers"
     override val savedOffersLibrary = "Saved Offers Library"
+    override val savedOffersTab = "Saved Offers"
+    override val newOfferTab = "New Offer"
+    override val noSavedOffersYetHint = "No saved offers yet. Switch to New Offer to create one."
     override val offerTypesHeader = "Offer Types"
     override val noMatchingOffers = "No matching offers"
     override val offerNone = "No Offer"
@@ -1089,7 +1097,7 @@ object RomanianStrings : AppStrings {
     override val addStoreOfferLabel = "Adaugă Ofertă / Promoție"
     override val activeOfferFmt = "Ofertă activă: %s"
     override val hide = "Ascunde"
-    override val setOfferBtn = "+ Setează Ofertă"
+    override val setOfferBtn = "Setează Ofertă"
     override val editOfferBtn = "Editează Ofertă"
     override val storeSpecialOfferTitle = "Ofertă Specială / Multi-Buy"
     override val scanOfferLabelDesc = "Scanează eticheta ofertei cu camera"
@@ -1140,6 +1148,7 @@ object RomanianStrings : AppStrings {
     override val totalLabel = "Total"
     override val voucherLabelFmt = "Voucher (%s)"
     override val removeVoucherDesc = "Elimină voucher"
+    override val basketActionsLabel = "Acțiuni coș"
     override val budgetBtn = "Buget"
     override val voucherBtn = "Voucher"
     override val swipeHint = "↔ Glisează produsul: Dreapta pt. bifare • Stânga pt. ștergere"
@@ -1225,6 +1234,9 @@ object RomanianStrings : AppStrings {
     override val collapseOffersDesc = "Restrânge ofertele"
     override val expandOffersDesc = "Extinde ofertele"
     override val savedOffersLibrary = "Oferte Salvate"
+    override val savedOffersTab = "Oferte Salvate"
+    override val newOfferTab = "Ofertă Nouă"
+    override val noSavedOffersYetHint = "Nicio ofertă salvată încă. Comută la Ofertă Nouă pentru a crea una."
     override val offerTypesHeader = "Tipuri de Oferte"
     override val noMatchingOffers = "Nicio ofertă găsită"
     override val offerNone = "Fără Ofertă"

@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,6 +72,15 @@ fun OfferDetailsEditor(
     if (offerType == "NONE") return
     val strings = LocalAppStrings.current
 
+    LaunchedEffect(offerType) {
+        if ((offerType == "THREE_FOR_TWO" || offerType == "MULTI_BUY_FIXED") && offerBuyQty.isBlank()) {
+            onBuyQtyChange("1")
+        }
+        if (offerType == "THREE_FOR_TWO" && offerPayQty.isBlank()) {
+            onPayQtyChange("1")
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -81,20 +91,20 @@ fun OfferDetailsEditor(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppOutlinedTextField(
+                    AppQuantityField(
                         value = offerBuyQty,
                         onValueChange = onBuyQtyChange,
-                        label = { Text(strings.buyQtyLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
+                        label = strings.buyQtyLabel,
+                        minValue = 1,
+                        allowEmpty = true,
                         modifier = Modifier.weight(1f)
                     )
-                    AppOutlinedTextField(
+                    AppQuantityField(
                         value = offerPayQty,
                         onValueChange = onPayQtyChange,
-                        label = { Text(strings.payQtyLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
+                        label = strings.payQtyLabel,
+                        minValue = 1,
+                        allowEmpty = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -118,12 +128,12 @@ fun OfferDetailsEditor(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppOutlinedTextField(
+                    AppQuantityField(
                         value = offerBuyQty,
                         onValueChange = onBuyQtyChange,
-                        label = { Text(strings.buyQtyLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
+                        label = strings.buyQtyLabel,
+                        minValue = 1,
+                        allowEmpty = true,
                         modifier = Modifier.weight(1f)
                     )
                     AppOutlinedTextField(

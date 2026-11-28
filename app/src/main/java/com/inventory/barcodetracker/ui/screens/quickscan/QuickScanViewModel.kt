@@ -117,6 +117,9 @@ class QuickScanViewModel(
     private val _pendingBasketItem = MutableStateFlow<PendingBasketItem?>(null)
     val pendingBasketItem: StateFlow<PendingBasketItem?> = _pendingBasketItem.asStateFlow()
 
+    private val _pendingScannedPieceToAdd = MutableStateFlow<PendingBasketItem?>(null)
+    val pendingScannedPieceToAdd: StateFlow<PendingBasketItem?> = _pendingScannedPieceToAdd.asStateFlow()
+
     private val _pendingBasketBarcodes = MutableStateFlow<List<String>>(emptyList())
     val pendingBasketBarcodes: StateFlow<List<String>> = _pendingBasketBarcodes.asStateFlow()
 
@@ -128,6 +131,52 @@ class QuickScanViewModel(
     fun clearPendingBasketItem() {
         _pendingBasketItem.value = null
         _pendingBasketBarcodes.value = emptyList()
+    }
+
+    fun dismissPendingScannedPiece() {
+        _pendingScannedPieceToAdd.value = null
+    }
+
+    fun confirmAddScannedPiece(targetListIds: List<Long>, quantity: Int, updatedPiece: PieceEntity? = null) {
+        val pending = _pendingScannedPieceToAdd.value ?: return
+        _pendingScannedPieceToAdd.value = null
+        if (targetListIds.isEmpty()) return
+        val safeQty = maxOf(1, quantity)
+        viewModelScope.launch {
+            val symbol = currencySymbol.value
+            val latestPiece = repository.getPieceByBarcode(pending.piece.barcode) ?: pending.piece
+            val piece = if (updatedPiece != null) {
+                val merged = latestPiece.copy(
+                    offerType = updatedPiece.offerType,
+                    offerBuyQty = updatedPiece.offerBuyQty,
+                    offerPayQty = updatedPiece.offerPayQty,
+                    offerFixedPrice = updatedPiece.offerFixedPrice,
+                    offerPercentOff = updatedPiece.offerPercentOff,
+                )
+                if (merged != latestPiece) {
+                    repository.upsertPiece(merged)
+                    repository.syncPieceToActiveBaskets(merged)
+                    repository.ensureOfferSavedInLibrary(merged, symbol)
+                }
+                merged
+            } else {
+                latestPiece
+            }
+            for (listId in targetListIds) {
+                addPieceToList(listId, piece, safeQty)
+            }
+            val priceInfo = if (piece.unitPrice > 0) String.format(Locale.US, " (%s%.2f)", symbol, piece.unitPrice) else ""
+            val basketCount = targetListIds.size
+            val msg = if (basketCount > 1) {
+                String.format(Locale.US, strings.vmAddedToBasketsMultiFmt, piece.name, priceInfo, basketCount)
+            } else {
+                String.format(Locale.US, strings.vmAddedToBasketSingleFmt, piece.name, priceInfo)
+            }
+            _snackbarMessages.emit(msg)
+            if (pending.fromScanner) {
+                _scanAnotherPromptItem.value = piece.name
+            }
+        }
     }
 
     fun dismissScanAnotherPrompt() {
@@ -583,30 +632,12 @@ class QuickScanViewModel(
             // 1. First check local SQLite database
             val piece = repository.getPieceByBarcode(trimmed)
             if (piece != null) {
-                val targetLists = _selectedListIds.value.ifEmpty { _activeListId.value?.let { setOf(it) } ?: emptySet() }
-                if (targetLists.isEmpty()) {
+                val allLists = repository.getAllShoppingListsSync()
+                if (allLists.isEmpty()) {
                     _pendingBasketItem.value = PendingBasketItem(piece, 1, fromScanner = fromScanner)
                     return@launch
                 }
-
-                repository.adjustPieceStock(piece.barcode, 1)
-                val updated = repository.getPieceByBarcode(piece.barcode) ?: piece
-
-                for (listId in targetLists) {
-                    addPieceToList(listId, piece, 1)
-                }
-
-                val priceInfo = if (updated.unitPrice > 0) String.format(Locale.US, " (%s%.2f)", symbol, updated.unitPrice) else ""
-                val basketCount = targetLists.size
-                val msg = if (basketCount > 1) {
-                    String.format(Locale.US, strings.vmAddedToBasketsMultiFmt, updated.name, priceInfo, basketCount)
-                } else {
-                    String.format(Locale.US, strings.vmAddedToBasketSingleFmt, updated.name, priceInfo)
-                }
-                _snackbarMessages.emit(msg)
-                if (fromScanner) {
-                    _scanAnotherPromptItem.value = updated.name
-                }
+                _pendingScannedPieceToAdd.value = PendingBasketItem(piece, 1, fromScanner = fromScanner)
                 return@launch
             }
             // 2. Check product table
@@ -713,13 +744,68 @@ class QuickScanViewModel(
         }
     }
 
-    fun addPiecesToBaskets(barcodes: List<String>, targetListIds: List<Long>, quantityPerItem: Int = 1) {
+    fun addSearchedPieceToBaskets(updatedPiece: PieceEntity, targetListIds: List<Long>, quantity: Int = 1) {
+        if (targetListIds.isEmpty()) return
+        val safeQty = maxOf(1, quantity)
+        viewModelScope.launch {
+            val symbol = currencySymbol.value
+            val latestPiece = repository.getPieceByBarcode(updatedPiece.barcode) ?: updatedPiece
+            val merged = latestPiece.copy(
+                offerType = updatedPiece.offerType,
+                offerBuyQty = updatedPiece.offerBuyQty,
+                offerPayQty = updatedPiece.offerPayQty,
+                offerFixedPrice = updatedPiece.offerFixedPrice,
+                offerPercentOff = updatedPiece.offerPercentOff,
+            )
+            if (merged != latestPiece) {
+                repository.upsertPiece(merged)
+                repository.syncPieceToActiveBaskets(merged)
+                repository.ensureOfferSavedInLibrary(merged, symbol)
+            }
+            for (listId in targetListIds) {
+                addPieceToList(listId, merged, safeQty)
+            }
+            val priceInfo = if (merged.unitPrice > 0) String.format(Locale.US, " (%s%.2f)", symbol, merged.unitPrice) else ""
+            val basketCount = targetListIds.size
+            val msg = if (basketCount > 1) {
+                String.format(Locale.US, strings.vmAddedToBasketsMultiFmt, merged.name, priceInfo, basketCount)
+            } else {
+                String.format(Locale.US, strings.vmAddedToBasketSingleFmt, merged.name, priceInfo)
+            }
+            _snackbarMessages.emit(msg)
+        }
+    }
+
+    fun addPiecesToBaskets(
+        barcodes: List<String>,
+        targetListIds: List<Long>,
+        quantityPerItem: Int = 1,
+        appliedOffer: OfferEntity? = null,
+    ) {
         if (barcodes.isEmpty() || targetListIds.isEmpty()) return
         val safeQty = maxOf(1, quantityPerItem)
         viewModelScope.launch {
+            val symbol = currencySymbol.value
             var addedCount = 0
             for (barcode in barcodes) {
-                val piece = repository.getPieceByBarcode(barcode) ?: continue
+                val basePiece = repository.getPieceByBarcode(barcode) ?: continue
+                val piece = if (appliedOffer != null && appliedOffer.offerType != "NONE") {
+                    val merged = basePiece.copy(
+                        offerType = appliedOffer.offerType,
+                        offerBuyQty = appliedOffer.buyQty,
+                        offerPayQty = appliedOffer.payQty,
+                        offerFixedPrice = appliedOffer.fixedPrice,
+                        offerPercentOff = appliedOffer.percentOff,
+                    )
+                    if (merged != basePiece) {
+                        repository.upsertPiece(merged)
+                        repository.syncPieceToActiveBaskets(merged)
+                        repository.ensureOfferSavedInLibrary(merged, symbol)
+                    }
+                    merged
+                } else {
+                    basePiece
+                }
                 for (listId in targetListIds) {
                     addPieceToList(listId, piece, safeQty)
                 }

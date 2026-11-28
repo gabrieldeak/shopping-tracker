@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.inventory.barcodetracker.data.local.entity.BasketGroupPricing
 import com.inventory.barcodetracker.data.local.entity.PieceEntity
 import com.inventory.barcodetracker.data.local.entity.ShoppingListEntity
 import com.inventory.barcodetracker.data.local.entity.ShoppingListItemEntity
@@ -59,6 +60,8 @@ fun ShoppingListCard(
     defaultBudgetLimit: Double = 0.0,
     isExpanded: Boolean? = null,
     onToggleExpand: (() -> Unit)? = null,
+    areActionsExpanded: Boolean? = null,
+    onToggleActionsExpanded: (() -> Unit)? = null,
     renderSection: BasketCardSection = BasketCardSection.FULL,
     onToggleSelect: () -> Unit,
     onRename: () -> Unit,
@@ -78,6 +81,24 @@ fun ShoppingListCard(
     val haptic = LocalHapticFeedback.current
     var internalExpanded by remember { mutableStateOf(false) }
     val effectiveExpanded = isExpanded ?: internalExpanded
+    var internalActionsExpanded by remember { mutableStateOf(false) }
+    val effectiveActionsExpanded = areActionsExpanded ?: internalActionsExpanded
+    val toggleActionsExpanded = {
+        if (onToggleActionsExpanded != null) {
+            onToggleActionsExpanded()
+        } else {
+            internalActionsExpanded = !internalActionsExpanded
+        }
+    }
+    val collapseActions = {
+        if (effectiveActionsExpanded) {
+            if (onToggleActionsExpanded != null) {
+                onToggleActionsExpanded()
+            } else {
+                internalActionsExpanded = false
+            }
+        }
+    }
     var showCheckedItems by remember { mutableStateOf(false) }
     var itemPendingDelete by remember { mutableStateOf<Pair<ShoppingListItemEntity, String>?>(null) }
     var showQuickActionsInline by remember { mutableStateOf(false) }
@@ -257,7 +278,7 @@ fun ShoppingListCard(
 
                 // Compact Budget Meter (always visible when a budget is set; tracks pre-voucher spend)
                 if (effectiveBudgetLimit > 0) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     val remaining = effectiveBudgetLimit - preVoucherSubtotal
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -268,7 +289,7 @@ fun ShoppingListCard(
                             progress = { budgetProgress },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(8.dp)
+                                .height(7.dp)
                                 .clip(RoundedCornerShape(4.dp)),
                             color = if (isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
@@ -284,8 +305,85 @@ fun ShoppingListCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Collapsible Sticky Basket Actions (when basket is expanded)
+                if (effectiveExpanded) {
+                    val regularItemCount = itemsInList.count { it.offerType != "VOUCHER" && it.unitPrice >= 0 }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Surface(
+                        onClick = toggleActionsExpanded,
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.basketActionsLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isOverBudget) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (effectiveActionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (effectiveActionsExpanded) strings.collapse else strings.expand,
+                                tint = if (isOverBudget) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = effectiveActionsExpanded) {
+                        Column(modifier = Modifier.padding(top = 4.dp)) {
+                            BasketActionButtonsRow(
+                                showMixAndMatch = regularItemCount >= 2,
+                                onSetBudget = {
+                                    collapseActions()
+                                    onSetBudget()
+                                },
+                                onApplyVoucher = {
+                                    collapseActions()
+                                    onApplyVoucher()
+                                },
+                                onRename = {
+                                    collapseActions()
+                                    onRename()
+                                },
+                                onCopy = {
+                                    collapseActions()
+                                    onCopy()
+                                },
+                                onOpenMixAndMatch = {
+                                    collapseActions()
+                                    onOpenMixAndMatch()
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = strings.swipeHint,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -357,96 +455,29 @@ fun ShoppingListCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            // Mix & Match Deal Groups
-                            if (basketSummary.groupPricings.isNotEmpty()) {
+                            val activeGroups = basketSummary.groupPricings.values.filter { group ->
+                                group.items.any { it.uncheckedQty > 0 }
+                            }
+                            val completedGroups = basketSummary.groupPricings.values.filter { group ->
+                                group.items.isNotEmpty() && group.items.all { it.uncheckedQty == 0 }
+                            }
+
+                            // Active Mix & Match Deal Groups
+                            if (activeGroups.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    basketSummary.groupPricings.values.forEach { group ->
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.weight(1f),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            color = MaterialTheme.colorScheme.primary
-                                                        ) {
-                                                            Text(
-                                                                text = "🏷️ ${strings.mixAndMatchBadge}",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                maxLines = 1
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = group.offerDescription,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        if (group.savings > 0) {
-                                                            Text(
-                                                                text = String.format(Locale.US, strings.savedFmt, currencySymbol, group.savings),
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.tertiary
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = { onUngroupMixAndMatch(group.groupId) },
-                                                            modifier = Modifier.size(24.dp)
-                                                        ) {
-                                                            Icon(
-                                                                Icons.Default.Clear,
-                                                                contentDescription = strings.ungroupDealDesc,
-                                                                modifier = Modifier.size(14.dp),
-                                                                tint = MaterialTheme.colorScheme.error
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                group.items.forEach { item ->
-                                                    key(item.barcode) {
-                                                        val piece = pieceMap[item.barcode]
-                                                        val displayName = piece?.name ?: item.barcode
-                                                        BasketItemRow(
-                                                            item = item,
-                                                            piece = piece,
-                                                            currencySymbol = currencySymbol,
-                                                            showOfferBadge = false,
-                                                            onToggleChecked = { onToggleItemChecked(item.barcode, !item.isChecked) },
-                                                            onRequestDelete = { itemPendingDelete = item to displayName },
-                                                            onAdjustQuantity = { delta -> onAdjustItemQuantity(item.barcode, delta, item.isChecked) },
-                                                            onEditItem = onEditItem,
-                                                            onRemoveOffer = { onRemoveItemOffer(item.barcode) }
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                    activeGroups.forEach { group ->
+                                        key("active_group_${group.groupId}") {
+                                            MixAndMatchGroupCard(
+                                                group = group,
+                                                pieceMap = pieceMap,
+                                                currencySymbol = currencySymbol,
+                                                onUngroupMixAndMatch = onUngroupMixAndMatch,
+                                                onToggleItemChecked = onToggleItemChecked,
+                                                onRequestDelete = { item, name -> itemPendingDelete = item to name },
+                                                onAdjustItemQuantity = onAdjustItemQuantity,
+                                                onEditItem = onEditItem,
+                                                onRemoveItemOffer = onRemoveItemOffer
+                                            )
                                         }
                                     }
                                 }
@@ -478,8 +509,9 @@ fun ShoppingListCard(
                             }
 
                             // Collapsible Checked Items Section
-                            if (checkedItems.isNotEmpty()) {
-                                val checkedUnitsCount = checkedItems.sumOf { it.effectiveCheckedQty }
+                            if (checkedItems.isNotEmpty() || completedGroups.isNotEmpty()) {
+                                val checkedUnitsCount = checkedItems.sumOf { it.effectiveCheckedQty } +
+                                    completedGroups.sumOf { g -> g.items.sumOf { it.effectiveCheckedQty } }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
                                     onClick = { showCheckedItems = !showCheckedItems },
@@ -512,6 +544,21 @@ fun ShoppingListCard(
                                         modifier = Modifier.padding(top = 6.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        completedGroups.forEach { group ->
+                                            key("completed_group_${group.groupId}") {
+                                                MixAndMatchGroupCard(
+                                                    group = group,
+                                                    pieceMap = pieceMap,
+                                                    currencySymbol = currencySymbol,
+                                                    onUngroupMixAndMatch = onUngroupMixAndMatch,
+                                                    onToggleItemChecked = onToggleItemChecked,
+                                                    onRequestDelete = { item, name -> itemPendingDelete = item to name },
+                                                    onAdjustItemQuantity = onAdjustItemQuantity,
+                                                    onEditItem = onEditItem,
+                                                    onRemoveItemOffer = onRemoveItemOffer
+                                                )
+                                            }
+                                        }
                                         checkedItems.forEach { item ->
                                             key("checked_${item.barcode}") {
                                                 val piece = pieceMap[item.barcode]
@@ -627,39 +674,6 @@ fun ShoppingListCard(
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Streamlined Full-Width Actions Row
-                        BasketActionButtonsRow(
-                            showMixAndMatch = regularItems.size >= 2,
-                            onSetBudget = onSetBudget,
-                            onApplyVoucher = onApplyVoucher,
-                            onRename = onRename,
-                            onCopy = onCopy,
-                            onOpenMixAndMatch = onOpenMixAndMatch
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Swipe Gesture Instruction Hint
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = strings.swipeHint,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
                 } // end if (renderSection != HEADER_ONLY)
@@ -744,6 +758,108 @@ fun ShoppingListCard(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MixAndMatchGroupCard(
+    group: BasketGroupPricing,
+    pieceMap: Map<String, PieceEntity>,
+    currencySymbol: String,
+    onUngroupMixAndMatch: (String) -> Unit,
+    onToggleItemChecked: (String, Boolean) -> Unit,
+    onRequestDelete: (ShoppingListItemEntity, String) -> Unit,
+    onAdjustItemQuantity: (String, Int, Boolean) -> Unit,
+    onEditItem: (PieceEntity) -> Unit,
+    onRemoveItemOffer: (String) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = "🏷️ ${strings.mixAndMatchBadge}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = group.offerDescription,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (group.savings > 0) {
+                        Text(
+                            text = String.format(Locale.US, strings.savedFmt, currencySymbol, group.savings),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    IconButton(
+                        onClick = { onUngroupMixAndMatch(group.groupId) },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Clear,
+                            contentDescription = strings.ungroupDealDesc,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+            group.items.forEach { item ->
+                key(item.barcode) {
+                    val piece = pieceMap[item.barcode]
+                    val displayName = piece?.name ?: item.barcode
+                    BasketItemRow(
+                        item = item,
+                        piece = piece,
+                        currencySymbol = currencySymbol,
+                        showOfferBadge = false,
+                        onToggleChecked = { onToggleItemChecked(item.barcode, !item.isChecked) },
+                        onRequestDelete = { onRequestDelete(item, displayName) },
+                        onAdjustQuantity = { delta -> onAdjustItemQuantity(item.barcode, delta, item.isChecked) },
+                        onEditItem = onEditItem,
+                        onRemoveOffer = { onRemoveItemOffer(item.barcode) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1122,7 +1238,7 @@ private fun BasketItemRow(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = LocalAppStrings.current.qtyLabel,
@@ -1130,32 +1246,16 @@ private fun BasketItemRow(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(end = 2.dp)
                                 )
-                                FilledIconButton(
-                                    onClick = { onAdjustQuantity(-1) },
-                                    modifier = Modifier.size(30.dp),
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    )
-                                ) {
-                                    Icon(Icons.Default.Remove, contentDescription = LocalAppStrings.current.decreaseQtyDesc, modifier = Modifier.size(15.dp))
-                                }
-                                Text(
-                                    text = "$shownQty",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                QuantityStepperInput(
+                                    quantity = shownQty,
+                                    onQuantityChange = { newQty ->
+                                        val delta = newQty - shownQty
+                                        if (delta != 0) onAdjustQuantity(delta)
+                                    },
+                                    minValue = 1,
+                                    allowZeroDecrement = true,
+                                    buttonSize = 30.dp
                                 )
-                                FilledIconButton(
-                                    onClick = { onAdjustQuantity(1) },
-                                    modifier = Modifier.size(30.dp),
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = LocalAppStrings.current.increaseQtyDesc, modifier = Modifier.size(15.dp))
-                                }
                             }
                         }
                     }

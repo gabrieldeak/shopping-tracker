@@ -3,12 +3,15 @@ package com.inventory.barcodetracker.ui.screens.quickscan
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +25,7 @@ import com.inventory.barcodetracker.ui.components.AppButton
 import com.inventory.barcodetracker.ui.components.AppFilledTonalButton
 import com.inventory.barcodetracker.ui.components.AppOutlinedButton
 import com.inventory.barcodetracker.ui.components.AppOutlinedTextField
+import com.inventory.barcodetracker.ui.components.AppQuantityField
 import com.inventory.barcodetracker.ui.components.OfferDetailsEditor
 import com.inventory.barcodetracker.ui.components.OfferSelectorDropdown
 import androidx.compose.runtime.*
@@ -33,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.inventory.barcodetracker.data.local.entity.OfferEntity
 import com.inventory.barcodetracker.data.local.entity.PieceEntity
 import com.inventory.barcodetracker.data.local.entity.ProductEntity
+import com.inventory.barcodetracker.data.local.entity.formatOfferBadge
 import com.inventory.barcodetracker.service.OfferRecognitionService
 import com.inventory.barcodetracker.service.TextRecognitionService
 import com.inventory.barcodetracker.ui.components.OcrTextEditDialog
@@ -61,6 +66,8 @@ fun ScanResolutionSheet(
     if (state is ScannedItemState.Idle) return
     val strings = LocalAppStrings.current
 
+    val sheetScrollState = rememberScrollState()
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -70,7 +77,7 @@ fun ScanResolutionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 8.dp)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(sheetScrollState)
         ) {
             when (state) {
                 is ScannedItemState.Loading -> {
@@ -102,6 +109,7 @@ fun ScanResolutionSheet(
                         piece = state.piece,
                         currencySymbol = currencySymbol,
                         savedOffers = savedOffers,
+                        scrollState = sheetScrollState,
                         onAdjustStock = { delta -> onAdjustPieceStock(state.piece.barcode, delta) },
                         onUpdatePiece = onCreatePiece,
                         onDismiss = onDismiss
@@ -124,6 +132,7 @@ fun ScanResolutionSheet(
                         apisUnavailable = state.apisUnavailable,
                         currencySymbol = currencySymbol,
                         savedOffers = savedOffers,
+                        scrollState = sheetScrollState,
                         onCreatePiece = { piece ->
                             onCreatePiece(piece)
                         },
@@ -146,6 +155,7 @@ private fun PieceResolutionContent(
     piece: PieceEntity,
     currencySymbol: String = "$",
     savedOffers: List<OfferEntity> = emptyList(),
+    scrollState: ScrollState = rememberScrollState(),
     onAdjustStock: (Int) -> Unit,
     onUpdatePiece: (PieceEntity) -> Unit,
     onDismiss: () -> Unit,
@@ -153,6 +163,7 @@ private fun PieceResolutionContent(
     val strings = LocalAppStrings.current
     val coroutineScope = rememberCoroutineScope()
     var showOfferEditor by remember { mutableStateOf(false) }
+    var offerCardTopPx by remember { mutableIntStateOf(0) }
 
     var offerType by remember(piece) { mutableStateOf(piece.offerType) }
     var offerBuyQty by remember(piece) { mutableStateOf(if (piece.offerBuyQty == 0) "" else piece.offerBuyQty.toString()) }
@@ -308,7 +319,9 @@ private fun PieceResolutionContent(
 
     // Quick Offer Toggle / Manage Offer Button
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords -> offerCardTopPx = coords.positionInParent().y.toInt() },
         colors = CardDefaults.cardColors(
             containerColor = if (showOfferEditor) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
         ),
@@ -320,24 +333,77 @@ private fun PieceResolutionContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.LocalOffer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (piece.offerType == "NONE") strings.addStoreOfferLabel else String.format(Locale.US, strings.activeOfferFmt, piece.offerDescription),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                if (piece.offerType == "NONE" || piece.offerDescription.isBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            Icons.Default.LocalOffer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.addStoreOfferLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    com.inventory.barcodetracker.ui.components.ActiveOfferBadgePill(
+                        badgeText = piece.offerDescription,
+                        onClear = {
+                            offerType = "NONE"
+                            offerBuyQty = ""
+                            offerPayQty = ""
+                            offerFixedPrice = ""
+                            offerPercentOff = ""
+                            detectedOfferMessage = null
+                            showOfferEditor = false
+                            onUpdatePiece(
+                                piece.copy(
+                                    offerType = "NONE",
+                                    offerBuyQty = 0,
+                                    offerPayQty = 0,
+                                    offerFixedPrice = 0.0,
+                                    offerPercentOff = 0.0
+                                )
+                            )
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
 
-                TextButton(onClick = { showOfferEditor = !showOfferEditor }) {
-                    Text(if (showOfferEditor) strings.hide else if (piece.offerType == "NONE") strings.setOfferBtn else strings.editOfferBtn)
+                if (showOfferEditor) {
+                    AppOutlinedButton(
+                        onClick = { showOfferEditor = false },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            strings.hide,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    AppButton(
+                        onClick = { showOfferEditor = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            if (piece.offerType == "NONE") strings.setOfferBtn else strings.editOfferBtn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -380,6 +446,7 @@ private fun PieceResolutionContent(
                     offerType = offerType,
                     currencySymbol = currencySymbol,
                     savedOffers = savedOffers,
+                    collapsible = false,
                     onSelectBuiltInType = { typeKey ->
                         offerType = typeKey
                         detectedOfferMessage = null
@@ -397,23 +464,30 @@ private fun PieceResolutionContent(
                         offerFixedPrice = if (offer.fixedPrice > 0.0) String.format(Locale.US, "%.2f", offer.fixedPrice) else ""
                         offerPercentOff = if (offer.percentOff > 0.0) String.format(Locale.US, "%.0f", offer.percentOff) else ""
                         detectedOfferMessage = String.format(Locale.US, strings.selectedDealFmt, offer.title)
+                    },
+                    onExpanded = {
+                        coroutineScope.launch {
+                            kotlinx.coroutines.delay(150)
+                            scrollState.animateScrollTo(maxOf(offerCardTopPx, scrollState.maxValue))
+                            kotlinx.coroutines.delay(220)
+                            scrollState.animateScrollTo(maxOf(offerCardTopPx, scrollState.maxValue))
+                        }
+                    },
+                    newOfferContent = {
+                        OfferDetailsEditor(
+                            offerType = offerType,
+                            currencySymbol = currencySymbol,
+                            offerBuyQty = offerBuyQty,
+                            onBuyQtyChange = { offerBuyQty = it },
+                            offerPayQty = offerPayQty,
+                            onPayQtyChange = { offerPayQty = it },
+                            offerFixedPrice = offerFixedPrice,
+                            onFixedPriceChange = { offerFixedPrice = it },
+                            offerPercentOff = offerPercentOff,
+                            onPercentOffChange = { offerPercentOff = it },
+                            standardUnitPrice = piece.unitPrice
+                        )
                     }
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OfferDetailsEditor(
-                    offerType = offerType,
-                    currencySymbol = currencySymbol,
-                    offerBuyQty = offerBuyQty,
-                    onBuyQtyChange = { offerBuyQty = it },
-                    offerPayQty = offerPayQty,
-                    onPayQtyChange = { offerPayQty = it },
-                    offerFixedPrice = offerFixedPrice,
-                    onFixedPriceChange = { offerFixedPrice = it },
-                    offerPercentOff = offerPercentOff,
-                    onPercentOffChange = { offerPercentOff = it },
-                    standardUnitPrice = piece.unitPrice
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -593,15 +667,17 @@ private fun NotFoundResolutionContent(
     apisUnavailable: Boolean = false,
     currencySymbol: String = "$",
     savedOffers: List<OfferEntity> = emptyList(),
+    scrollState: ScrollState = rememberScrollState(),
     onCreatePiece: (PieceEntity) -> Unit,
     onCreateProduct: (ProductEntity) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
     val coroutineScope = rememberCoroutineScope()
+    var offerCardTopPx by remember { mutableIntStateOf(0) }
     var name by remember(scannedBarcode, initialName) { mutableStateOf(initialName) }
     var unitPriceText by remember { mutableStateOf("") }
-    var initialQuantity by remember { mutableStateOf("1") }
+    var quantityText by remember(scannedBarcode) { mutableStateOf("1") }
     var category by remember(scannedBarcode, initialCategory) { mutableStateOf(initialCategory.ifEmpty { "Grocery" }) }
     var notes by remember(scannedBarcode, initialBrand) { mutableStateOf(initialBrand) }
 
@@ -725,7 +801,8 @@ private fun NotFoundResolutionContent(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         AppOutlinedTextField(
             value = unitPriceText,
@@ -737,13 +814,13 @@ private fun NotFoundResolutionContent(
             singleLine = true
         )
 
-        AppOutlinedTextField(
-            value = initialQuantity,
-            onValueChange = { initialQuantity = it },
-            label = { Text(strings.quantityInCartLabel) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
-            singleLine = true
+        AppQuantityField(
+            value = quantityText,
+            onValueChange = { quantityText = it },
+            label = strings.qtyLabel,
+            minValue = 1,
+            allowEmpty = false,
+            modifier = Modifier.weight(1f)
         )
     }
 
@@ -772,7 +849,9 @@ private fun NotFoundResolutionContent(
 
     // Store Special Offer / Multi-Buy Card
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords -> offerCardTopPx = coords.positionInParent().y.toInt() },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
@@ -809,10 +888,27 @@ private fun NotFoundResolutionContent(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
+            val activeOfferBadge = if (offerType != "NONE") {
+                formatOfferBadge(
+                    offerType = offerType,
+                    buyQty = offerBuyQty.toIntOrNull() ?: 0,
+                    payQty = offerPayQty.toIntOrNull() ?: 0,
+                    fixedPrice = offerFixedPrice.toDoubleOrNull() ?: 0.0,
+                    percentOff = offerPercentOff.toDoubleOrNull() ?: 0.0,
+                    currencySymbol = currencySymbol,
+                )
+            } else ""
+
             OfferSelectorDropdown(
                 offerType = offerType,
                 currencySymbol = currencySymbol,
                 savedOffers = savedOffers,
+                activeOfferBadge = activeOfferBadge,
+                initialBuyQty = offerBuyQty,
+                initialPayQty = offerPayQty,
+                initialFixedPrice = offerFixedPrice,
+                initialPercentOff = offerPercentOff,
+                standardUnitPrice = unitPriceText.toDoubleOrNull() ?: 0.0,
                 onSelectBuiltInType = { typeKey ->
                     offerType = typeKey
                     detectedOfferMessage = null
@@ -830,23 +926,23 @@ private fun NotFoundResolutionContent(
                     offerFixedPrice = if (offer.fixedPrice > 0.0) String.format(Locale.US, "%.2f", offer.fixedPrice) else ""
                     offerPercentOff = if (offer.percentOff > 0.0) String.format(Locale.US, "%.0f", offer.percentOff) else ""
                     detectedOfferMessage = "Selected deal: \"${offer.title}\""
+                },
+                onSaveNewOffer = { newType, newBuy, newPay, newFixed, newPct ->
+                    offerType = newType
+                    offerBuyQty = newBuy
+                    offerPayQty = newPay
+                    offerFixedPrice = newFixed
+                    offerPercentOff = newPct
+                    detectedOfferMessage = null
+                },
+                onExpanded = {
+                    coroutineScope.launch {
+                        kotlinx.coroutines.delay(150)
+                        scrollState.animateScrollTo(scrollState.maxValue)
+                        kotlinx.coroutines.delay(220)
+                        scrollState.animateScrollTo(scrollState.maxValue)
+                    }
                 }
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OfferDetailsEditor(
-                offerType = offerType,
-                currencySymbol = currencySymbol,
-                offerBuyQty = offerBuyQty,
-                onBuyQtyChange = { offerBuyQty = it },
-                offerPayQty = offerPayQty,
-                onPayQtyChange = { offerPayQty = it },
-                offerFixedPrice = offerFixedPrice,
-                onFixedPriceChange = { offerFixedPrice = it },
-                offerPercentOff = offerPercentOff,
-                onPercentOffChange = { offerPercentOff = it },
-                standardUnitPrice = unitPriceText.toDoubleOrNull() ?: 0.0
             )
         }
     }
@@ -856,7 +952,7 @@ private fun NotFoundResolutionContent(
     AppButton(
         onClick = {
             if (name.isBlank()) return@AppButton
-            val qty = initialQuantity.toIntOrNull() ?: 1
+            val qty = maxOf(1, quantityText.toIntOrNull() ?: 1)
             val price = unitPriceText.toDoubleOrNull() ?: 0.0
             onCreatePiece(
                 PieceEntity(

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.inventory.barcodetracker.data.local.entity.OfferEntity
 import com.inventory.barcodetracker.data.local.entity.PieceEntity
+import com.inventory.barcodetracker.data.local.entity.formatOfferBadge
 import com.inventory.barcodetracker.scanner.BarcodeScannerService
 import com.inventory.barcodetracker.scanner.ScanResult
 import com.inventory.barcodetracker.service.OfferRecognitionService
@@ -338,82 +339,113 @@ fun ItemDialog(
                     )
 
                     // --- Special Store Offer Section ---
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                offerFieldTopPx = coords.positionInParent().y.toInt()
+                            }
                     ) {
-                        Text(
-                            text = strings.storeSpecialOfferTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        IconButton(onClick = { cameraOfferLauncher.launch(null) }) {
-                            Icon(
-                                Icons.Default.PhotoCamera,
-                                contentDescription = strings.scanOfferLabelDesc,
-                                tint = MaterialTheme.colorScheme.primary
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.storeSpecialOfferTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                IconButton(
+                                    onClick = { cameraOfferLauncher.launch(null) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.PhotoCamera,
+                                        contentDescription = strings.scanOfferLabelDesc,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (detectedOfferMessage != null) {
+                                Text(
+                                    text = detectedOfferMessage!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            val activeOfferBadge = if (offerType != "NONE") {
+                                formatOfferBadge(
+                                    offerType = offerType,
+                                    buyQty = offerBuyQty.toIntOrNull() ?: 0,
+                                    payQty = offerPayQty.toIntOrNull() ?: 0,
+                                    fixedPrice = offerFixedPrice.toDoubleOrNull() ?: 0.0,
+                                    percentOff = offerPercentOff.toDoubleOrNull() ?: 0.0,
+                                    currencySymbol = currencySymbol,
+                                )
+                            } else ""
+
+                            OfferSelectorDropdown(
+                                offerType = offerType,
+                                currencySymbol = currencySymbol,
+                                savedOffers = savedOffers,
+                                activeOfferBadge = activeOfferBadge,
+                                initialBuyQty = offerBuyQty,
+                                initialPayQty = offerPayQty,
+                                initialFixedPrice = offerFixedPrice,
+                                initialPercentOff = offerPercentOff,
+                                standardUnitPrice = unitPrice.toDoubleOrNull() ?: 0.0,
+                                onSelectBuiltInType = { typeKey ->
+                                    offerType = typeKey
+                                    detectedOfferMessage = null
+                                    if (typeKey == "NONE") {
+                                        offerBuyQty = ""
+                                        offerPayQty = ""
+                                        offerFixedPrice = ""
+                                        offerPercentOff = ""
+                                    }
+                                },
+                                onSelectSavedOffer = { offer ->
+                                    offerType = offer.offerType
+                                    offerBuyQty = if (offer.buyQty > 0) offer.buyQty.toString() else ""
+                                    offerPayQty = if (offer.payQty > 0) offer.payQty.toString() else ""
+                                    offerFixedPrice = if (offer.fixedPrice > 0.0) String.format(Locale.US, "%.2f", offer.fixedPrice) else ""
+                                    offerPercentOff = if (offer.percentOff > 0.0) String.format(Locale.US, "%.0f", offer.percentOff) else ""
+                                    detectedOfferMessage = String.format(Locale.US, strings.selectedDealFmt, offer.title)
+                                },
+                                onSaveNewOffer = { newType, newBuy, newPay, newFixed, newPct ->
+                                    offerType = newType
+                                    offerBuyQty = newBuy
+                                    offerPayQty = newPay
+                                    offerFixedPrice = newFixed
+                                    offerPercentOff = newPct
+                                    detectedOfferMessage = null
+                                },
+                                onExpanded = {
+                                    coroutineScope.launch {
+                                        kotlinx.coroutines.delay(150)
+                                        scrollState.animateScrollTo(scrollState.maxValue)
+                                        kotlinx.coroutines.delay(220)
+                                        scrollState.animateScrollTo(scrollState.maxValue)
+                                    }
+                                }
                             )
                         }
                     }
-
-                    if (detectedOfferMessage != null) {
-                        Text(
-                            text = detectedOfferMessage!!,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    OfferSelectorDropdown(
-                        offerType = offerType,
-                        currencySymbol = currencySymbol,
-                        savedOffers = savedOffers,
-                        onSelectBuiltInType = { typeKey ->
-                            offerType = typeKey
-                            detectedOfferMessage = null
-                            if (typeKey == "NONE") {
-                                offerBuyQty = ""
-                                offerPayQty = ""
-                                offerFixedPrice = ""
-                                offerPercentOff = ""
-                            }
-                        },
-                        onSelectSavedOffer = { offer ->
-                            offerType = offer.offerType
-                            offerBuyQty = if (offer.buyQty > 0) offer.buyQty.toString() else ""
-                            offerPayQty = if (offer.payQty > 0) offer.payQty.toString() else ""
-                            offerFixedPrice = if (offer.fixedPrice > 0.0) String.format(Locale.US, "%.2f", offer.fixedPrice) else ""
-                            offerPercentOff = if (offer.percentOff > 0.0) String.format(Locale.US, "%.0f", offer.percentOff) else ""
-                            detectedOfferMessage = String.format(Locale.US, strings.selectedDealFmt, offer.title)
-                        },
-                        onExpanded = {
-                            coroutineScope.launch {
-                                kotlinx.coroutines.delay(120)
-                                scrollState.animateScrollTo(offerFieldTopPx)
-                            }
-                        },
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            offerFieldTopPx = coords.positionInParent().y.toInt()
-                        }
-                    )
-
-                    OfferDetailsEditor(
-                        offerType = offerType,
-                        currencySymbol = currencySymbol,
-                        offerBuyQty = offerBuyQty,
-                        onBuyQtyChange = { offerBuyQty = it },
-                        offerPayQty = offerPayQty,
-                        onPayQtyChange = { offerPayQty = it },
-                        offerFixedPrice = offerFixedPrice,
-                        onFixedPriceChange = { offerFixedPrice = it },
-                        offerPercentOff = offerPercentOff,
-                        onPercentOffChange = { offerPercentOff = it },
-                        standardUnitPrice = unitPrice.toDoubleOrNull() ?: 0.0
-                    )
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

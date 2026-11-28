@@ -180,6 +180,7 @@ fun MixAndMatchOfferDialog(
                         offerType = offerType,
                         currencySymbol = currencySymbol,
                         savedOffers = savedOffers,
+                        collapsible = false,
                         onSelectBuiltInType = { typeKey ->
                             offerType = typeKey
                             if (typeKey == "NONE") {
@@ -195,20 +196,21 @@ fun MixAndMatchOfferDialog(
                             offerPayQty = if (offer.payQty > 0) offer.payQty.toString() else ""
                             offerFixedPrice = if (offer.fixedPrice > 0.0) String.format(Locale.US, "%.2f", offer.fixedPrice) else ""
                             offerPercentOff = if (offer.percentOff > 0.0) String.format(Locale.US, "%.0f", offer.percentOff) else ""
+                        },
+                        newOfferContent = {
+                            OfferDetailsEditor(
+                                offerType = offerType,
+                                currencySymbol = currencySymbol,
+                                offerBuyQty = offerBuyQty,
+                                onBuyQtyChange = { offerBuyQty = it },
+                                offerPayQty = offerPayQty,
+                                onPayQtyChange = { offerPayQty = it },
+                                offerFixedPrice = offerFixedPrice,
+                                onFixedPriceChange = { offerFixedPrice = it },
+                                offerPercentOff = offerPercentOff,
+                                onPercentOffChange = { offerPercentOff = it },
+                            )
                         }
-                    )
-
-                    OfferDetailsEditor(
-                        offerType = offerType,
-                        currencySymbol = currencySymbol,
-                        offerBuyQty = offerBuyQty,
-                        onBuyQtyChange = { offerBuyQty = it },
-                        offerPayQty = offerPayQty,
-                        onPayQtyChange = { offerPayQty = it },
-                        offerFixedPrice = offerFixedPrice,
-                        onFixedPriceChange = { offerFixedPrice = it },
-                        offerPercentOff = offerPercentOff,
-                        onPercentOffChange = { offerPercentOff = it },
                     )
                 }
 

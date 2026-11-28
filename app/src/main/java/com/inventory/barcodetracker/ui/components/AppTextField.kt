@@ -8,21 +8,31 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val LocalCapitalizationMode = staticCompositionLocalOf { "TITLE_CASE" }
@@ -238,4 +248,212 @@ fun AppOutlinedTextField(
             )
         }
     )
+}
+
+/**
+ * Unified labeled quantity input field (matching AppOutlinedTextField height/border/label)
+ * with inline - and + stepper buttons and an editable numeric text box.
+ * Works side-by-side with Price / Bundle Price fields in a single Row.
+ */
+@Composable
+fun AppQuantityField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    minValue: Int = 1,
+    allowEmpty: Boolean = false,
+) {
+    val strings = com.inventory.barcodetracker.ui.i18n.LocalAppStrings.current
+    val currentInt = value.toIntOrNull()
+
+    AppOutlinedTextField(
+        value = value,
+        onValueChange = { raw ->
+            val digits = raw.filter { it.isDigit() }.take(4)
+            onValueChange(digits)
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.titleSmall.copy(
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        leadingIcon = {
+            FilledIconButton(
+                onClick = {
+                    val cur = currentInt ?: minValue
+                    val next = maxOf(minValue, cur - 1)
+                    onValueChange(next.toString())
+                },
+                enabled = (currentInt ?: 0) > minValue,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(28.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Remove,
+                    contentDescription = strings.decreaseQtyDesc,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        },
+        trailingIcon = {
+            FilledIconButton(
+                onClick = {
+                    val next = if (currentInt == null) minValue else currentInt + 1
+                    onValueChange(next.toString())
+                },
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(28.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = strings.increaseQtyDesc,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        },
+        modifier = modifier.onFocusChanged { focusState ->
+            if (!focusState.isFocused && !allowEmpty) {
+                val parsed = value.toIntOrNull()
+                if (parsed == null || parsed < minValue) {
+                    onValueChange(minValue.toString())
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Unified quantity control with an editable numeric text box (defaulting to 1)
+ * flanked by - and + stepper buttons.
+ */
+@Composable
+fun QuantityStepperInput(
+    quantity: Int,
+    onQuantityChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    minValue: Int = 1,
+    allowZeroDecrement: Boolean = false,
+    buttonSize: Dp = 32.dp,
+) {
+    val strings = com.inventory.barcodetracker.ui.i18n.LocalAppStrings.current
+    var textValue by remember { mutableStateOf(quantity.toString()) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(quantity) {
+        if (!isFocused && textValue != quantity.toString()) {
+            textValue = quantity.toString()
+        }
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilledIconButton(
+            onClick = {
+                val next = if (allowZeroDecrement) quantity - 1 else maxOf(minValue, quantity - 1)
+                if (next != quantity) {
+                    textValue = maxOf(0, next).toString()
+                    onQuantityChange(next)
+                }
+            },
+            enabled = allowZeroDecrement || quantity > minValue,
+            modifier = Modifier.size(buttonSize),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Remove,
+                contentDescription = strings.decreaseQtyDesc,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                1.dp,
+                if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            ),
+            modifier = Modifier
+                .widthIn(min = 48.dp, max = 64.dp)
+                .height(buttonSize)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp)
+            ) {
+                BasicTextField(
+                    value = textValue,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        textValue = digits
+                        val parsed = digits.toIntOrNull()
+                        if (parsed != null && parsed >= minValue) {
+                            onQuantityChange(parsed)
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                            if (!focusState.isFocused) {
+                                val parsed = textValue.toIntOrNull()
+                                val resolved = if (parsed == null || parsed < minValue) minValue else parsed
+                                textValue = resolved.toString()
+                                if (resolved != quantity) {
+                                    onQuantityChange(resolved)
+                                }
+                            }
+                        }
+                )
+            }
+        }
+
+        FilledIconButton(
+            onClick = {
+                val next = quantity + 1
+                textValue = next.toString()
+                onQuantityChange(next)
+            },
+            modifier = Modifier.size(buttonSize),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = strings.increaseQtyDesc,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
 }

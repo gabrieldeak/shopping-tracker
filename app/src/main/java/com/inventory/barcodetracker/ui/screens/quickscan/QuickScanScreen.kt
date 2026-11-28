@@ -51,6 +51,7 @@ import com.inventory.barcodetracker.data.local.entity.ProductEntity
 import com.inventory.barcodetracker.data.local.entity.ShoppingListEntity
 import com.inventory.barcodetracker.ui.components.AddItemsToBasketDialog
 import com.inventory.barcodetracker.ui.components.AppButton
+import com.inventory.barcodetracker.ui.components.ScannedPieceAddDialog
 import com.inventory.barcodetracker.ui.components.AppFilledTonalButton
 import com.inventory.barcodetracker.ui.components.AppOutlinedButton
 import com.inventory.barcodetracker.ui.components.AppOutlinedTextField
@@ -88,10 +89,40 @@ fun QuickScanScreen(
     var editingBasketPiece by remember { mutableStateOf<Pair<Long, PieceEntity>?>(null) }
     var selectedSearchBarcodes by remember { mutableStateOf<Set<String>>(emptySet()) }
     var expandedListIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var expandedActionsListIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var isSearchBarVisible by remember { mutableStateOf(true) }
+    val basketListState = rememberLazyListState()
+
+    LaunchedEffect(basketListState) {
+        var prevIndex = basketListState.firstVisibleItemIndex
+        var prevOffset = basketListState.firstVisibleItemScrollOffset
+        snapshotFlow {
+            basketListState.firstVisibleItemIndex to basketListState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            val scrolledDown = index > prevIndex || (index == prevIndex && offset > prevOffset + 12)
+            val scrolledUp = index < prevIndex || (index == prevIndex && offset < prevOffset - 12)
+            if (index == 0 && offset == 0) {
+                isSearchBarVisible = true
+            } else if (scrolledDown) {
+                if (expandedActionsListIds.isNotEmpty()) {
+                    expandedActionsListIds = emptySet()
+                }
+                if (searchQuery.isBlank()) {
+                    isSearchBarVisible = false
+                }
+            } else if (scrolledUp) {
+                isSearchBarVisible = true
+            }
+            prevIndex = index
+            prevOffset = offset
+        }
+    }
 
     LaunchedEffect(searchQuery) {
         if (searchQuery.isBlank()) {
             selectedSearchBarcodes = emptySet()
+        } else {
+            isSearchBarVisible = true
         }
     }
 
@@ -126,6 +157,7 @@ fun QuickScanScreen(
     var showDatePickerModal by remember { mutableStateOf(false) }
 
     val pendingBasketItem by viewModel.pendingBasketItem.collectAsStateWithLifecycle()
+    val pendingScannedPieceToAdd by viewModel.pendingScannedPieceToAdd.collectAsStateWithLifecycle()
     val pendingBasketBarcodes by viewModel.pendingBasketBarcodes.collectAsStateWithLifecycle()
     val scanAnotherPromptItem by viewModel.scanAnotherPromptItem.collectAsStateWithLifecycle()
     LaunchedEffect(pendingBasketItem, pendingBasketBarcodes) {
@@ -227,58 +259,60 @@ fun QuickScanScreen(
                 .padding(innerPadding)
                 .imePadding()
         ) {
-            // Pinned Top Search & Scan Bar
-            AppSearchBar(
-                query = searchQuery,
-                onQueryChange = viewModel::onSearchQueryChanged,
-                placeholder = strings.searchOrScanPlaceholder,
-                onBackClick = if (searchQuery.isNotBlank()) {
-                    {
-                        viewModel.onSearchQueryChanged("")
-                        focusManager.clearFocus()
-                    }
-                } else null,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                trailingContent = {
-                    Surface(
-                        onClick = {
-                            viewModel.startScanner(
-                                onNeedManualInputFallback = {
-                                    showManualInputDialog = true
-                                }
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = if (searchQuery.isEmpty()) 14.dp else 10.dp,
-                                vertical = 10.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically
+            // Collapsible Top Search & Scan Bar (hides on scroll down, reappears on scroll up)
+            AnimatedVisibility(visible = isSearchBarVisible || searchQuery.isNotBlank()) {
+                AppSearchBar(
+                    query = searchQuery,
+                    onQueryChange = viewModel::onSearchQueryChanged,
+                    placeholder = strings.searchOrScanPlaceholder,
+                    onBackClick = if (searchQuery.isNotBlank()) {
+                        {
+                            viewModel.onSearchQueryChanged("")
+                            focusManager.clearFocus()
+                        }
+                    } else null,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    trailingContent = {
+                        Surface(
+                            onClick = {
+                                viewModel.startScanner(
+                                    onNeedManualInputFallback = {
+                                        showManualInputDialog = true
+                                    }
+                                )
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCodeScanner,
-                                contentDescription = strings.scanBarcodeDesc,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            AnimatedVisibility(visible = searchQuery.isEmpty()) {
-                                Row {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = strings.scanButton,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = if (searchQuery.isEmpty()) 14.dp else 10.dp,
+                                    vertical = 10.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCodeScanner,
+                                    contentDescription = strings.scanBarcodeDesc,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                AnimatedVisibility(visible = searchQuery.isEmpty()) {
+                                    Row {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.scanButton,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            )
+                )
+            }
 
             // Target basket indicator when searching
             AnimatedVisibility(visible = searchQuery.isNotBlank()) {
@@ -420,6 +454,7 @@ fun QuickScanScreen(
             }
 
             LazyColumn(
+                state = basketListState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -649,10 +684,11 @@ fun QuickScanScreen(
                         val itemsInList = allShoppingListItems.filter { it.listId == list.id }
                         val isBasketExpanded = expandedListIds.contains(list.id)
                         val toggleBasketExpand = {
-                            expandedListIds = if (isBasketExpanded) {
-                                expandedListIds - list.id
+                            if (isBasketExpanded) {
+                                expandedListIds = expandedListIds - list.id
+                                expandedActionsListIds = expandedActionsListIds - list.id
                             } else {
-                                expandedListIds + list.id
+                                expandedListIds = expandedListIds + list.id
                             }
                         }
 
@@ -667,6 +703,14 @@ fun QuickScanScreen(
                                     defaultBudgetLimit = budgetLimit,
                                     isExpanded = true,
                                     onToggleExpand = toggleBasketExpand,
+                                    areActionsExpanded = expandedActionsListIds.contains(list.id),
+                                    onToggleActionsExpanded = {
+                                        expandedActionsListIds = if (expandedActionsListIds.contains(list.id)) {
+                                            expandedActionsListIds - list.id
+                                        } else {
+                                            expandedActionsListIds + list.id
+                                        }
+                                    },
                                     renderSection = BasketCardSection.HEADER_ONLY,
                                     onToggleSelect = { viewModel.toggleSelectList(list.id) },
                                     onRename = {
@@ -1181,19 +1225,60 @@ fun QuickScanScreen(
         )
     }
 
-    // Add Search Item(s) to Basket Dialog
-    if (pendingSearchBarcodesToAdd.isNotEmpty()) {
-        AddItemsToBasketDialog(
+    // Scanned Barcode Found -> Ask Quantity, Optional Offer & Basket(s) Dialog
+    pendingScannedPieceToAdd?.let { pending ->
+        ScannedPieceAddDialog(
+            piece = pending.piece,
             shoppingLists = allShoppingLists,
-            selectedCount = pendingSearchBarcodesToAdd.size,
+            currencySymbol = currencySymbol,
+            savedOffers = savedOffers,
             initialCheckedListIds = selectedListIds.ifEmpty { null },
-            onDismiss = { pendingSearchBarcodesToAdd = emptyList() },
-            onConfirmAdd = { targetListIds, quantityPerItem ->
-                viewModel.addPiecesToBaskets(pendingSearchBarcodesToAdd, targetListIds, quantityPerItem)
-                pendingSearchBarcodesToAdd = emptyList()
-                selectedSearchBarcodes = emptySet()
+            onDismiss = viewModel::dismissPendingScannedPiece,
+            onConfirmAdd = { targetListIds, quantity, updatedPiece ->
+                viewModel.confirmAddScannedPiece(targetListIds, quantity, updatedPiece)
             }
         )
+    }
+
+    // Add Search Item(s) to Basket Dialog
+    if (pendingSearchBarcodesToAdd.isNotEmpty()) {
+        val singlePiece = if (pendingSearchBarcodesToAdd.size == 1) {
+            allPiecesMap[pendingSearchBarcodesToAdd.first()]
+        } else null
+        if (singlePiece != null) {
+            ScannedPieceAddDialog(
+                piece = singlePiece,
+                shoppingLists = allShoppingLists,
+                currencySymbol = currencySymbol,
+                savedOffers = savedOffers,
+                initialCheckedListIds = selectedListIds.ifEmpty { null },
+                onDismiss = { pendingSearchBarcodesToAdd = emptyList() },
+                onConfirmAdd = { targetListIds, quantity, updatedPiece ->
+                    viewModel.addSearchedPieceToBaskets(updatedPiece, targetListIds, quantity)
+                    pendingSearchBarcodesToAdd = emptyList()
+                    selectedSearchBarcodes = emptySet()
+                }
+            )
+        } else {
+            AddItemsToBasketDialog(
+                shoppingLists = allShoppingLists,
+                selectedCount = pendingSearchBarcodesToAdd.size,
+                initialCheckedListIds = selectedListIds.ifEmpty { null },
+                currencySymbol = currencySymbol,
+                savedOffers = savedOffers,
+                onDismiss = { pendingSearchBarcodesToAdd = emptyList() },
+                onConfirmAdd = { targetListIds, quantityPerItem ->
+                    viewModel.addPiecesToBaskets(pendingSearchBarcodesToAdd, targetListIds, quantityPerItem)
+                    pendingSearchBarcodesToAdd = emptyList()
+                    selectedSearchBarcodes = emptySet()
+                },
+                onConfirmAddWithOffer = { targetListIds, quantityPerItem, offer ->
+                    viewModel.addPiecesToBaskets(pendingSearchBarcodesToAdd, targetListIds, quantityPerItem, offer)
+                    pendingSearchBarcodesToAdd = emptyList()
+                    selectedSearchBarcodes = emptySet()
+                }
+            )
+        }
     }
 
     // Delete Search Piece Confirmation Dialog
